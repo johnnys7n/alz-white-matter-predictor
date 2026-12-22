@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body %}
+
+<h1>Methods and limits</h1>
+<section><h2>Display images</h2>
+<p>Use 8-bit PNG or JPEG images. Histograms use 8-bit display luminance and include background. SSIM uses 11 × 11 Gaussian windows (σ = 1.5) and a fixed intensity range of 1. The score excludes a five-pixel border. The local map includes the reflected edge.</p>
+<p>Confirm matching anatomy, orientation, slice and alignment independently. Background, motion and brightness can affect the index. Differences cannot identify myelin changes.</p>
+<h2>Historical classifier</h2>
+<p>The 2023 EfficientNetV2-B1 experiment used four dataset labels. The recorded 84.41% was training accuracy on 1,244 images. Test accuracy is unknown. The original dataset is unavailable.</p>
+<p>Scores are uncalibrated. Occlusion covers each 32 × 32 patch with black at stride 16 and averages the signed drop in the top class score. Sensitivity does not localize disease.</p></section>
+{% endblock %}
