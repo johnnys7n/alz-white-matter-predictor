@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% macro cells(row) %}{% for value in row %}<td class="{{'peak' if value==row|max}}" style="background:rgba(60,201,180,{{value}})">{{'%.2f'|format(100*value)}}%</td>{% endfor %}{% endmacro %}
+{% block body %}
+<div class="heading"><div><small>EXPERIMENTS &nbsp; / &nbsp; 2023-09-28</small>
+<h1>EfficientNetV2-B1</h1>
+<p>Frozen feature extractor &nbsp; / &nbsp; Adam &nbsp; / &nbsp; 4-class softmax</p></div>
+{% if history %}<a class="download" href="data:application/json;base64,{{(history|tojson).encode()|encode}}" download="notebook-results.json">↓ Notebook results</a>{% endif %}</div>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+{% if result %}
+<section id="live">
+<div class="heading"><div><small>LIVE INFERENCE &nbsp; / &nbsp; {{samples.get(selected,'Uploaded image')}}</small>
+<h2>Model response</h2></div>
+<a class="download" download="experiment.json" href="data:application/json;base64,{{raw|encode}}">↓ Combined report</a></div>
+<div class="livegrid">
+<div><img class="scan" src="data:image/png;base64,{{result.plots.input|encode}}" alt="224 by 224 model input"><p>RGB · 224 × 224</p></div>
+<div><h3>Softmax scores</h3>
+{% for label,value in result.data.scores.items() %}
+<div class="score"><span>{{label}}</span><b>{{'%.2f'|format(100*value)}}%</b></div>
+<div class="track"><div style="width:{{100*value}}%"></div></div>
+{% endfor %}
+<p>Uncalibrated class scores. Test accuracy unknown.</p></div>
+{% if result.arrays %}
+<div><img src="data:image/png;base64,{{result.plots[method]|encode}}" alt="{{method}} for {{result.data.top}}">
+<a download="map.png" href="data:image/png;base64,{{result.plots[method]|encode}}">Save plot</a> · <a download="maps.npz" href="data:application/octet-stream;base64,{{result.archive()|encode}}">Raw array</a>
+<p>{{result.data.top}} · {{'Positive values indicate a score drop after masking.' if method=='occlusion' else 'Signed RGB channels summed and scaled by the largest absolute value.'}}</p>
+{% if method=='integrated' %}Completeness residual {{'%.5g'|format(result.data.completeness_residual)}}{% endif %}</div>
+{% endif %}</div>
+<h3>Score stability</h3><p>Each change starts from the original input. Δ tracks the original top class, {{result.data.top}}, in percentage points. Seed {{result.data.seed}}.</p>
+<div class="scroll"><table><thead><tr><th>Input</th>{% for i in range(4) %}<th>Level {{i}}</th>{% endfor %}<th>Δ pp</th></tr></thead>
+<tbody>{% for name,scores in result.data.runs.items() %}<tr><th>{{name}}</th>{{ cells(scores.values()|list) }}<td>{{'%+.2f'|format(100*(scores[result.data.top]-result.data.scores[result.data.top]))}}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+<div class="workspace">
+<section class="history">
+{% if history %}
+<div class="heading"><h2>Training history</h2><select id="run" aria-label="Training run"><option value="full">Full model</option><option value="preliminary">Preliminary</option></select></div>
+<div class="stats">
+{% for title,key in [('Training images','size'),('Epoch','epoch'),('Train accuracy','accuracy'),('Train loss','loss')] %}
+<div><span>{{title}}</span><b id="{{key}}"></b></div>
+{% endfor %}</div>
+<div class="legend"><span>● Training</span> <span id="validation" hidden>● Validation</span></div>
+{% for key in ['accuracy','loss'] %}
+<div class="chart"><div class="heading"><h3>{{key|capitalize}}</h3><output id="{{key}}-value"></output></div>
+<svg viewBox="0 0 600 138" role="img" aria-label="{{key}} by epoch" id="{{key}}-chart"></svg></div>
+{% endfor %}
+<label class="slider">Epoch 1 <input aria-label="Inspect epoch" type="range" min="1" id="cursor"><span id="last"></span></label>
+<p id="note"></p>
+<details><summary>Epoch log</summary><div class="scroll"><table id="epochs"></table></div></details>
+<script type="application/json" id="history">{{history|tojson}}</script>
+<script defer src="/static/js/history.js"></script>
+{% else %}<h2>History unavailable</h2><p>The original notebook is missing or changed. Check the notebook revision before combining results.</p>{% endif %}
+</section>
+<section class="builder">
+<small>LOCAL MODEL</small><h2>Run an experiment</h2>
+<p>Compare the original prediction with eight controlled runs and the notebook preview.</p>
+<form method="post" action="/#live" enctype="multipart/form-data" onsubmit="this.querySelector('button').textContent='Running experiment…';this.querySelector('button').disabled=true">
+<div class="samples">
+{% for key,name in samples.items() %}<label><input type="radio" name="sample" value="{{key}}" {{'checked' if selected==key}} onchange="this.form.image.value=''"><img src="/samples/{{key}}" alt="{{name}}">{{name}}</label>{% endfor %}
+</div>
+<label>Or upload a PNG or JPEG<input type="file" name="image" accept="image/png,image/jpeg" onchange="if(this.files.length)this.form.querySelectorAll('input[type=radio]').forEach(x=>x.checked=false)"></label>
+<label>Attribution method<select name="method">
+{% for key,label in [('none','Scores only'),('occlusion','Occlusion sensitivity'),('gradient','Input gradients'),('integrated','Integrated gradients · slower')] %}<option value="{{key}}" {{'selected' if method==key}}>{{label}}</option>{% endfor %}
+</select></label>
+<button>Run experiment →</button></form>
+<p>De-identified images only. Uploaded images must be selected again for each run.</p>
+</section></div>
+{% if history %}
+<section><small>NOTEBOOK &nbsp; / &nbsp; TEST OUTPUT</small><h2>Prediction preview</h2>
+<p>The notebook recorded {{history.test_size}} predictions but printed only {{history.preview|length}} score rows and {{history.preview_labels|length}} labels. Rows are paired by printed order. Overall test accuracy is unknown.</p>
+<div class="scroll"><table><thead><tr><th>Source</th>{% for i in range(4) %}<th>Level {{i}}</th>{% endfor %}<th>Recorded label</th></tr></thead><tbody>
+{% if result %}<tr><th>Live input</th>{{cells(result.data.scores.values()|list)}}<td>—</td></tr>{% endif %}
+{% for row in history.preview %}<tr><th>Test {{loop.index0}}</th>{{cells(row)}}<td>{{history.preview_labels[loop.index0]|default('—')}}</td></tr>{% endfor %}
+</tbody></table></div>
+<p>Highest score in each row is outlined. Values rounded for display. Live input has no verified label.</p>
+<details><summary>Source and checkpoint</summary><p>{{history.notebook}} · zero-based cells 68, 96, 111, 116, 124 and 127<br>{{history.checkpoint}}</p></details>
+</section>{% endif %}
+{% endblock %}

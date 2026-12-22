@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alz Detect · Research tools</title>
+<link rel="stylesheet" href="/static/css/site.css">
+<header><nav><a href="/"><strong>Alz Detect</strong></a><a href="/">Experiments</a>
+{% for key,label in tools.items() %}<a href="/{{key}}">{{label}}</a>{% endfor %}
+<a href="/about">Methods</a></nav></header>
+<main>{% block body %}{% endblock %}</main>
+<footer>Research use only · No diagnosis or validated disease staging · Use de-identified images.</footer>
+</html>

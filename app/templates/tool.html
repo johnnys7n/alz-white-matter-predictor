@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{tools[task]}}</h1>
+{% if task in ('predict','explain') %}<p>Experimental, uncalibrated scores on resized 224 × 224 inputs. Test accuracy is unknown. Maps show model sensitivity only.</p>{% endif %}
+<form method="post" enctype="multipart/form-data">
+<div class="grid">
+{% for n in range(1,3 if task in ('compare','histogram') else 2) %}
+<section><label>Image {{'A' if n==1 else 'B'}} {{'(optional)' if task=='histogram' and n==2}}
+<input type="file" name="file_upload{{n}}" accept="image/png,image/jpeg"></label>
+<label>Or choose a sample
+<select name="sample{{n}}"><option value="">None</option>{% for key,name in samples.items() %}<option value="{{key}}">{{name}}</option>{% endfor %}</select></label></section>
+{% endfor %}
+</div>
+<p>8-bit PNG or JPEG · 4 million pixels per image · 16 MiB total request</p>
+{% if task=="compare" %}<label><input type="checkbox" name="aligned" value="yes"> I verified alignment and corresponding slices. Calculate SSIM if dimensions match.</label>{% endif %}
+<button>Run analysis</button></form>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+{% if result %}
+{% if result.warning %}<p role="alert">Preview only. {{result.warning}}</p>{% endif %}
+{% if "SSIM" in result.data %}<h2>SSIM {{'%.5f'|format(result.data.SSIM)}}</h2><p>Image similarity includes background. The overlay shows (1 − local SSIM) / 2, from dark (0) to light (1).</p>{% endif %}
+<div class="grid">
+{% for name,content in result.plots.items() if name!="overlay" %}
+<section><div class="frame">
+<img src="data:image/png;base64,{{content|encode}}" alt="{{name}}">
+{% if name=="A" and result.plots.overlay %}<img id="overlay" src="data:image/png;base64,{{result.plots.overlay|encode}}" alt="Difference overlay">{% endif %}
+</div>
+{% if name=="A" and result.plots.overlay %}<label>Overlay opacity <input type="range" min="0" max="100" value="40" oninput="document.getElementById('overlay').style.opacity=this.value/100"></label>{% endif %}
+<a download="{{name}}.png" href="data:image/png;base64,{{content|encode}}">Save {{name}} ↓</a>
+{% if name in ('A','B') %}<p>{{result.data[name].width}} × {{result.data[name].height}} px</p>
+{% if task=="histogram" %}{% for key in ["mean","median","std","iqr"] %}{{key|upper}} {{'%.2f'|format(result.data[name][key])}}<br>{% endfor %}{% endif %}{% endif %}
+</section>{% endfor %}
+{% if result.data.scores %}<section><h2>Softmax scores</h2>
+{% for label,value in result.data.scores.items() %}<label>{{label}} · {{'%.5f'|format(value)}}<meter value="{{value}}" max="1"></meter></label>{% endfor %}</section>{% endif %}
+</div>
+<p><a download="results.json" href="data:application/json;base64,{{raw|encode}}">Download measurements ↓</a>
+{% if result.arrays %} · <a download="maps.npz" href="data:application/octet-stream;base64,{{result.archive()|encode}}">Download raw maps ↓</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

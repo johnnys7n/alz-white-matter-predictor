@@ -1,76 +1,89 @@
-<h1 align='center'>Detection Structural Changes in the Brain (MRI Analysis)</h1>
+# Alz Detect
 
-## Table of Contents:
-1. [Scientific Background](#1)
-2. [Project Summary](#2)
-3. [Instructions to Run App Locally](#3)
-4. [Additional Information](#4)
+A local Python toolkit for inspecting 2D display images and exploring the behavior of a historical four-class classifier. Use de-identified examples for research and teaching. The classifier has **no verified test accuracy**.
 
+![Alz Detect dashboard showing EfficientNetV2-B1 training accuracy and loss over 37 epochs alongside the MRI experiment controls](docs/alz-detect.png)
 
-<h2 align='center'>Scientific Background<a name='1'></a></h2>
+## Run locally
 
-### What is an MRI? 
+Use Python 3.11 from the repository root. The analysis tools work without TensorFlow.
 
-According to the <a href='https://www.mayoclinic.org/tests-procedures/mri/about/pac-20384768'>Mayo Clinic</a> the MRI stands for 'Magnetic Resonance Imaging' which 'uses a magnetic field and computer-generated radio waves to create detailed images of the organs and tissues in your body'. For this project I will be specifically investigated the brain. Reasons for the MRI machine is to non-invasively look at what happens inside the brain. This is an essential process because the brain is a very protected organ with limited access, and so creating an algorithm for predicting early onset disease is crucial.
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
 
-### What is white matter?:
-White matter is the part of the brain that is heavily enriched in myelin, a fatty substance that causes increased signal transduction across the neurons using saltatory conduction. This is the region of the MRI images that are "white", as opposed to "gray" which is made up of gray matter.
+Open [localhost](http://127.0.0.1:5000). Choose the two samples on the histogram page to compare their intensity distributions. They have different dimensions and no verified spatial relationship, so the comparison page shows a preview only. Choose the same sample twice and confirm alignment for an identity check (SSIM 1).
 
-For more information on myelin refer to this <a href='https://www.nationalmssociety.org/What-is-MS/Definition-of-MS/Myelin'>link</a> by the National MS Society
+The original Flask forms can still post to `/contours`. Results now appear in the response. The shared image URL was removed.
 
-<p align='center'>
-	<img src='https://miykael.github.io/nipype-beginner-s-guide/_images/GM.gif'></img>
-</p>
+## Experiment dashboard
 
-<h2 align='center'>Project Summary:<a name='2'></a></h2>
+Switch between the full and preliminary runs to inspect accuracy and loss by epoch. The dashboard reads the saved outputs of the reviewed notebook without running any cells. If the notebook changes, review the output structure and digest in `app/notebook.py` before enabling history again.
 
-### Goal:
->This project is to create an application that can detect the structural differences in white matter using deep learning for predicting stages of Alzheimers.
+With the local classifier enabled, select a sample or upload a de-identified image and choose **Run experiment**. The dashboard compares class scores across nine conditions and shows the live scores alongside the ten saved test rows. Choose an attribution method to include a sensitivity map. **Combined report** exports the notebook results and live scores as separate JSON fields. Download numerical attribution arrays separately as NPZ.
 
-The data that was acquired from <a href='https://www.kaggle.com/datasets/tourist55/alzheimers-dataset-4-class-of-images/'>Kaggle</a>
+The notebook prints only five test labels. Its preliminary training log ends at 40% validation accuracy, while a separate evaluation reports 60%. Neither value measures the saved full model's test performance.
 
-There will be two parts to this project:
+## Command line
 
-### 1. Modeling Portion: <a href='https://github.com/johnnys7n/Multiclass-Brain-Detection-Tool/tree/main/Modeling'>link</a>
-In this portion, I have compiled images from a MRI dataset which contains MRI images from patients with varying levels of AD (no dementia to moderate dementia). Sample images are located in the `/sample_data` folder) Here I experiment with an image classification algorithm using deep learning convolutional neural network (specifically TensorFlow Hub's `efficientnet_v2_imagenet21k_b1`) can predict the structural changes and also predict the type of neurodegeneration. The modeling portion is still on its very early experiment phases and only got ~85% model accuracy. I am in the process of fine tuning the model along with testing other classifiers on TensorFlow Hub. The first model tested on the subset of training data is saved here.
+```sh
+brain_detect inspect sample_data/aging.png
+brain_detect histogram sample_data/aging.png --second sample_data/healthy_brain_2.png --output results/hist
+brain_detect compare sample_data/aging.png sample_data/aging.png --aligned --output results/identity
+```
 
-**Currently Doing**:
+Use `--aligned` only after verifying slice correspondence and alignment. Commands print JSON. An explicit output directory also receives measurements, PNG plots and applicable floating-point maps in NPZ format. Use separate directories for each run to avoid overwriting previous outputs.
 
-1. Testing multiple transfer learning models (ResNet, MobileNet, EfficientNet, etc.) and optimize the parameters/optimizers/layers aligned with different input-image processing methods. (For example, testing models with MaxPooling2D and feeding darker contrast images vs inverting the images and using different Pooling methods)
-2. Experimenting with various data augmentation techniques to handle potential overfitting issues.
-3. Re-formating the data to binary classification problems and seeing if a `sigmoid` function works better thant a `softmax` implementation in the output layer.
-4. Test various discrimatory visualization techniques (such as saliency mapping, CAM, and Grad-CAM) to detect the pixel/feature importances during training and interpret the results of the test. 
+```python
+from brain_detect.images import load_image
+from brain_detect.histogram import histogram
+from brain_detect.similarity import compare_images
 
-<p align="center">
-	<img src="https://www.mdpi.com/sensors/sensors-23-04543/article_deploy/html/images/sensors-23-04543-g011.png">
-</p>
+image = load_image("sample_data/aging.png")
+print(histogram(image).median)
+print(compare_images(image, image, aligned=True).score)
+```
 
-- Here is an example of the goal of this project! This saliency mapping image is taken from this <a href="https://www.mdpi.com/1424-8220/23/9/4543">article</a>.
+## Optional classifier
 
-For more information on the model here is a <a href='https://tfhub.dev/google/imagenet/efficientnet_v2_imagenet21k_b1/feature_vector/2'>link!</a>
-	
-### 2. Deployment Portion: <a href='https://github.com/johnnys7n/Multiclass-Brain-Detection-Tool/tree/main/app'>link</a>
+Use a separate environment for the older TensorFlow stack. The model was tested on Apple Silicon. Compatibility elsewhere is unverified.
 
-This section will be using Flask to deploy the model for testing. (Still under progress). The currently working app will only detect contour differences between two brain MRI images using Scikit-image and OpenCV's contour analysis. This app does not integrate the model output yet and will be planning on doing so once the model achieves a certain level of classification accuracy. This portion was more so to see if a simple computer vision can detect regional changes in myelination that reflects the true changes in biological phenomena. 
+```sh
+python3.11 -m venv .venv-model
+source .venv-model/bin/activate
+python -m pip install -r requirements.txt -e '.[model]'
+brain_detect model setup
+brain_detect model check
+brain_detect predict sample_data/aging.png
+brain_detect explain sample_data/aging.png --method occlusion --output results/occlusion
+brain_detect perturb sample_data/aging.png --seed 42 --output results/changes
+python app.py
+```
 
-<h2 align='center'>Instructions to Run App Locally<a name='3'></a></h2>
+Setup resolves the exact Hub module referenced by the HDF5 file and requires internet access on first use. If Python lacks root certificates, use `SSL_CERT_FILE="$(python -m certifi)" brain_detect model setup`. Setup writes a verified local export in `.model/saved`. Subsequent calls reuse it offline. Only load trusted model files. To rebuild, move the existing export aside first.
 
-#### Step to run application:
-* Step 1: Create the copy of the project.
-* Step 2: Open command prompt and change your current path to folder where you can find 'app.py' file.
-* Step 3: Create environment by command given below:
-	conda create -name <environment name>
-* Step 4: Activate environment by command as follows:
-	conda activate <environment name>
-* Step 5: Use command below to install required dependencies:
-	python -m pip install -r requirements.txt
-* Step 6: Run application by command:
-	**python app.py**
-You will get url copy it and paste in browser.
-* Step 7: Lastly Test your images.
+The CLI also accepts `--method gradient` and `--method integrated`. Read the [methods](docs/methods.md) before interpreting maps. See the [model card](docs/model_card.md) and [limitations](docs/limitations.md).
 
-<h2 align='center'>Additional Information<a name='2'></a></h2>
+## Next steps
 
-* Outputing the regional anatomical areas of the brain and its specific structural similarity score (ie. Thalamus, Hippocampus, Corpus Callosum, Cortex, etc)
-* Training a set of images to classify areas of the brain that are "sick" 
-* Train tensor models for detecting regional changes
+Explore a Vision Transformer (ViT) as an alternative to the current EfficientNetV2 classifier. A ViT uses self-attention to learn relationships between image patches.
+
+1. **Inspect attention on the two sample images.** Run a pretrained ViT and visualize how attention patterns vary across layers and heads. Check how those patterns change with small shifts in brightness and orientation.
+2. **Compare classifiers when labeled MRI data becomes available.** Fine-tune the ViT for the same four classes and evaluate both models on the same held-out patients. Report macro F1, per-class recall and confusion matrices.
+3. **Test whether attention tracks model behavior.** Mask high-attention patches and compare the change in class scores with masking randomly chosen patches of the same size. Attention maps alone cannot establish which regions drove a prediction or identify pathology.
+
+## Development
+
+The package in `src/brain_detect` owns computation. The CLI and Flask share report generation. No upload is saved to a public folder. Keep the web app local. Only the model setup command fetches model assets.
+
+```sh
+ruff check src tests app app.py
+ruff format --check src tests app app.py
+mypy src app
+pytest -q --cov=brain_detect --cov-branch
+```
+
+Model tests skip when dependencies or the export are absent. In the model environment run `MRI_TEST_SETUP=1 pytest -q` to also exercise the Hub recovery path. CI runs the lightweight suite and checks a 90% coverage floor on the image, histogram and similarity modules.
